@@ -1,0 +1,169 @@
+# example.yaml
+#
+# Example Kubernetes manifests for TestGator (server + client).
+# Copy this file, replace every placeholder (domains, credentials, image
+# tags), create the JWT secret from readme.md step 1, then:
+#
+#   kubectl apply -f example.yaml
+#
+# See ./readme.md in this directory for the full walkthrough.
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: testgator-server-env
+type: Opaque
+stringData:
+  APP_ENV: prod
+  APP_SECRET: change-me-32-chars-minimum
+  APP_URL: https://api.example.com
+  SERVER_NAME: https://api.example.com
+  DATABASE_URL: postgresql://testgator:changeme@postgres.example.com:5432/testgator?serverVersion=16&charset=utf8
+  TRUSTED_PROXIES: 0.0.0.0/0
+  TRUSTED_HOSTS: '^api\.example\.com$'
+  CORS_ALLOW_ORIGIN: '^https://app\.example\.com$'
+  APP_AUTH_MODE: db
+  FILE_STORAGE_MODE: bucket
+  AWS_ACCESS_KEY_ID: change-me
+  AWS_SECRET_ACCESS_KEY: change-me
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ENDPOINT: https://s3.example.com
+  AWS_BUCKET: testgator-files
+  PUBLIC_URL_BUCKET: https://s3.example.com/testgator-files
+  AWS_PUBLIC_BUCKET: testgator-files-public
+  PUBLIC_URL_PUBLIC_BUCKET: https://s3.example.com/testgator-files-public
+  MAILER_DSN: smtp://user:pass@smtp.example.com:587
+  MAILER_SENDER_ADDRESS: noreply@example.com
+  SENTRY_DSN: ""
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: testgator-server
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: testgator-server
+  template:
+    metadata:
+      labels:
+        app: testgator-server
+    spec:
+      containers:
+        - name: server
+          image: ghcr.io/arkdevuk/testgator-server:1.0.0
+          ports:
+            - containerPort: 80
+          envFrom:
+            - secretRef:
+                name: testgator-server-env
+          volumeMounts:
+            - name: jwt-prod
+              mountPath: /app/data/JWT.prod
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: 2019
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: 2019
+            initialDelaySeconds: 30
+            periodSeconds: 30
+      volumes:
+        - name: jwt-prod
+          secret:
+            secretName: testgator-jwt
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: testgator-server
+spec:
+  selector:
+    app: testgator-server
+  ports:
+    - port: 80
+      targetPort: 80
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: testgator-client
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: testgator-client
+  template:
+    metadata:
+      labels:
+        app: testgator-client
+    spec:
+      containers:
+        - name: client
+          image: ghcr.io/arkdevuk/testgator-client:1.0.0
+          ports:
+            - containerPort: 80
+          env:
+            - name: VITE_API_URL
+              value: https://api.example.com
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: testgator-client
+spec:
+  selector:
+    app: testgator-client
+  ports:
+    - port: 80
+      targetPort: 80
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: testgator
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-body-size: 20m
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - app.example.com
+        - api.example.com
+      secretName: testgator-tls
+  rules:
+    - host: app.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: testgator-client
+                port:
+                  number: 80
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: testgator-server
+                port:
+                  number: 80

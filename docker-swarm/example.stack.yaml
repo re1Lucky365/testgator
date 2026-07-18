@@ -1,0 +1,95 @@
+# example.stack.yaml
+#
+# Example Docker Swarm stack for TestGator (server + client).
+# Copy this file, replace every placeholder (domains, secrets, image tags),
+# and deploy with:
+#
+#   docker stack deploy -c example.stack.yaml testgator
+#
+# See ./readme.md in this directory for the full walkthrough — JWT key
+# generation, environment variable reference, and known limitations.
+
+version: "3.9"
+
+services:
+  server:
+    image: ghcr.io/arkdevuk/testgator-server:1.0.0
+    environment:
+      APP_ENV: prod
+      APP_SECRET: ${APP_SECRET}
+      APP_URL: https://api.example.com
+      SERVER_NAME: https://api.example.com
+      DATABASE_URL: postgresql://testgator:${DB_PASSWORD}@postgres:5432/testgator?serverVersion=16&charset=utf8
+      TRUSTED_PROXIES: 0.0.0.0/0
+      TRUSTED_HOSTS: '^api\.example\.com$$'
+      CORS_ALLOW_ORIGIN: '^https://app\.example\.com$$'
+      APP_AUTH_MODE: db
+      FILE_STORAGE_MODE: bucket
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_ENDPOINT: https://s3.example.com
+      AWS_BUCKET: testgator-files
+      PUBLIC_URL_BUCKET: https://s3.example.com/testgator-files
+      AWS_PUBLIC_BUCKET: testgator-files-public
+      PUBLIC_URL_PUBLIC_BUCKET: https://s3.example.com/testgator-files-public
+      MAILER_DSN: ${MAILER_DSN}
+      MAILER_SENDER_ADDRESS: noreply@example.com
+    secrets:
+      - testgator_jwt_key
+      - testgator_jwt_pub
+    # Puts the signing key where the app expects it, then starts normally.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mkdir -p /app/data/JWT.prod &&
+        cp /run/secrets/testgator_jwt_key /app/data/JWT.prod/testgator.key &&
+        cp /run/secrets/testgator_jwt_pub /app/data/JWT.prod/testgator.pub &&
+        exec docker-entrypoint frankenphp run --config /etc/frankenphp/Caddyfile
+    networks:
+      - traefik-public
+      - internal
+    deploy:
+      replicas: 2
+      update_config:
+        order: start-first
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.testgator-api.rule=Host(`api.example.com`)
+        - traefik.http.routers.testgator-api.tls.certresolver=le
+        - traefik.http.services.testgator-api.loadbalancer.server.port=80
+
+  client:
+    image: ghcr.io/arkdevuk/testgator-client:1.0.0
+    environment:
+      VITE_API_URL: https://api.example.com
+    networks:
+      - traefik-public
+    deploy:
+      replicas: 2
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.testgator-app.rule=Host(`app.example.com`)
+        - traefik.http.routers.testgator-app.tls.certresolver=le
+        - traefik.http.services.testgator-app.loadbalancer.server.port=80
+
+networks:
+  traefik-public:
+    external: true
+  # Overlay network the server uses to reach Postgres, if you're running
+  # Postgres as its own service/container inside the swarm. Drop this (and
+  # the reference to it under `server.networks` above) if your database is
+  # fully external and reachable without it.
+  internal:
+    driver: overlay
+
+# Create these once before the first `docker stack deploy`, from the
+# keypair generated in readme.md step 1:
+#   docker secret create testgator_jwt_key jwt_prod/testgator.key
+#   docker secret create testgator_jwt_pub jwt_prod/testgator.pub
+secrets:
+  testgator_jwt_key:
+    external: true
+  testgator_jwt_pub:
+    external: true

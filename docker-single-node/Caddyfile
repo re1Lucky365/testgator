@@ -1,0 +1,7 @@
+app.example.com {
+	reverse_proxy client:80
+}
+
+api.example.com {
+	reverse_proxy server:80
+}
