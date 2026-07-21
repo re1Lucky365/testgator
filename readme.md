@@ -1,7 +1,8 @@
 # TestGator
 
 Repositories: [testgator_client](https://github.com/arkdevuk/testgator_client) (
-frontend) · [testgator_server](https://github.com/arkdevuk/testgator_server) (backend)
+frontend) · [testgator_server](https://github.com/arkdevuk/testgator_server) (
+backend) · [testgator-cli](https://github.com/arkdevuk/testgator-cli) (agent-facing CLI)
 
 **TestGator helps teams organize software testing to fight back against bugs.**
 
@@ -47,10 +48,30 @@ against the server's own internal user database (default) or against an LDAP ser
 Mercure hub is bundled into the FrankenPHP image for future realtime updates, but it's currently disabled (commented
 out in `docker/frankenphp/Caddyfile`) — nothing publishes or subscribes to it yet.
 
+## Built for AI agents too
+
+TestGator's REST API is the same one an AI coding agent can drive directly — two pieces make that practical instead
+of asking an agent to speak raw JSON-LD:
+
+- **[`testgator-cli`](https://github.com/arkdevuk/testgator-cli)** — an agent-facing command-line client. Same
+  public API `testgator_client` already uses, no MCP server, no backend changes. It authenticates once, unwraps
+  every response down to plain compact JSON, and exposes the project → release → plan → question → tester → answer
+  hierarchy as one command per resource (plus composite commands like `plan duplicate` and `test-invite`). Run
+  `testgator-cli guide` after installing it for a full, always-current orientation.
+- **[`agent/skills/app-testing-manager`](agent/skills/app-testing-manager/SKILL.md)** — a portable skill (in this
+  repo) that teaches an agent *how* to use TestGator well: what to test and when, how to phrase questions a
+  non-technical tester can actually answer, how to drive `testgator-cli` end to end, and what to do with the
+  results — hand it back to the user as a summary, or use it to go fix the bug.
+
+Together they let an agent set up a test plan, invite real testers, and read structured feedback back — the same
+loop a human dev team already gets from the web client, just callable from a shell.
+
 ## Repository layout
 
 - `testgator_client` — the tester/dev-facing web GUI.
 - `testgator_server` — the REST API: projects, releases, plans, feedback, auth, file uploads.
+- `testgator-cli` — agent-facing CLI client of the same REST API (separate repository).
+- `agent/skills` — portable skills for AI agents working with TestGator (e.g. `app-testing-manager`).
 
 ## Local development
 
