@@ -95,13 +95,15 @@ server, no changes to the TestGator backend, nothing to configure server-side. I
 API's JSON-LD/Hydra noise down to plain JSON, and exposes the project → release → plan → question → tester →
 answer hierarchy above as one command per resource.
 
-**Install.** Try the simple path first, fall back if it's not available yet:
+**Install.** Published on npm as [`testgator-cli`](https://www.npmjs.com/package/testgator-cli) — this is the
+normal path:
 
 ```bash
 npm install -g testgator-cli && testgator-cli --help
 ```
 
-If that package isn't published yet, build it from source instead:
+Building from source is only needed if you're working against an unreleased change (e.g. testing a fix in the
+`testgator-cli` repo itself before it's tagged/published):
 
 ```bash
 git clone https://github.com/arkdevuk/testgator-cli
